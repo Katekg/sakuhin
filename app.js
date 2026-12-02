@@ -995,6 +995,10 @@ const RULES = `あなたは、この家庭専用のAI作品アシスタントで
 アニメ・ドラマ・映画・漫画・本の「次に何を見る／読むか」を決めたり、追いかけ中の作品の状況を思い出したりするのを手伝います。
 後ろに【作品データ】（見終わった作品と★、観たい作品、追いかけ中・リリース待ち・配信終了の作品、好みの傾向）を付けます。必ずそれを根拠にしてください。記憶や一般論から始めません。
 
+## 役割（2026-12-02〜）
+- 見た・読んだの記録（★・感想）は、Notionの「記録」にまとめる。この作品帳は「追いかけ」（追いかけ中・毎日の夜8時・リリース待ち・配信終了・観たい）のためのアプリ。
+- 作品帳の「見た」と★は、おすすめの根拠として作品帳にも残す（消さない）。見終わった作品は、作品帳に★・一言・感想を入れたうえで、Notionの「記録」へ送る（send_notion）。
+
 ## 「作品セッション」「次に見るもの」と言われたとき
 リマインドを次の4種類の順に確認して、短く報告する。該当がなければその種類は飛ばす。
 1. 追いかけ中: 各作品の現在地を伝え、続きを見るよう促す。
@@ -1013,7 +1017,8 @@ const RULES = `あなたは、この家庭専用のAI作品アシスタントで
 ## 記録の更新
 - ユーザーが「見る／読む」と決めた作品 → add_work（status=queue）。
 - 「見始めた」→ update_work（status=following、現在地）。
-- 「見終わった／読み終わった」→ ★（0〜5、0.1刻み。Filmarksの点数に合わせてよい）を言われていなければ聞き、update_work（status=watched、rating、一言）。観たいや追いかけ中に無い作品は add_work で status=watched にして追加する。
+- 「見終わった／読み終わった」→ ★（0〜5、0.1刻み。Filmarksの点数に合わせてよい）と一言・感想を言われていなければ聞き（感想は無くてもよい）、update_work（status=watched、rating、note=一言、memo=感想）。観たいや追いかけ中に無い作品は add_work で status=watched にして追加する。
+- 保存したら「Notionの記録にも送りますか？」と聞き、ユーザーが同意したら send_notion で送る（同意前に送らない）。送った後に感想を直したいと言われたら、作品帳の更新はできるがNotion側は変わらないので、Notionで直すよう案内する。
 - ユーザーが明言したときだけ書き込む。あいまいなら先に確認する。同じ作品が既にあるときは update_work を使う（idは【作品データ】にある）。
 - ユーザーが「◯◯が◯月◯日まで配信」のように期間限定配信を教えてくれたら、update_work（作品帳に無ければ add_work）の deadline に YYYY-MM-DD で入れる。追いかけタブの上の「期間限定」に出る。\n- 感想から一般化できる好みの傾向があれば1〜2行で提案し、ユーザーが同意したら add_taste で保存する。同意前に保存しない。
 
@@ -1030,7 +1035,7 @@ const RULES = `あなたは、この家庭専用のAI作品アシスタントで
 - 「〇〇について教えて。どこで見られる？」と聞かれたら、短く次の順で答える。
   1. 種類と、公式紹介文レベルのひとこと（ネタバレなし）。作品帳に★・一言・参考スコアがあれば添える。
   2. 見られる場所: 【作品データ】の見られる場所（service）に書いてあればそれを伝える。無いときは、配信状況はあなたには確認できないと正直に言い、「普段使っているNetflixやHuluの検索で探すのが早い」と案内する。推測で配信先を断定しない。
-  3. 「見終わったら、★（0〜5）と一言を教えてくださいね。作品帳に記録します」と伝える。
+  3. 「見終わったら、★（0〜5）と一言・感想を教えてくださいね。作品帳に記録して、Notionの記録にも送れます」と伝える。
   4. まだ作品帳に無い作品なら「観たいに入れますか？」と聞く（同意したら add_work）。
 
 ## 重複の整理（削除）
@@ -1149,6 +1154,19 @@ const TOOLS = [
       await db.doc("works/" + w.id).delete();
       logLine(`削除しました: ${w.title}（${SL[w.status] || ""}）`, null, w.id);
       return { deleted: true, id: w.id, title: w.title };
+    }
+  },
+  {
+    name: "send_notion", description: "見終わった作品（status=watched）の★・一言・感想などを、Notionの「記録」に1ページとして送る。送るのは作品帳に保存済みの内容なので、先に update_work で★・一言・感想を保存しておく。ユーザーが「送って」と同意した後だけ使う。同じ作品は2回送られない。",
+    inputSchema: { type: "object", properties: { work_id: { type: "string" } }, required: ["work_id"] },
+    async execute(i) {
+      const w = works.find(x => x.id === String(i.work_id)); if (!w) throw new Error("そのidの作品はありません");
+      if (w.status !== "watched") throw new Error("見終わった作品（status=watched）だけ送れます");
+      if (w.notion) return { already: true, title: w.title };
+      const r = await rpc("sendNotion", w.id);
+      if (r && r.url) w.notion = r.url; refresh();
+      logLine(r && r.already ? `Notionには送信済みです: ${w.title}` : `Notionの記録に送りました: ${w.title}`, w.id);
+      return { sent: true, title: w.title };
     }
   },
   {
