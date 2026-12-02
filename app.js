@@ -99,7 +99,7 @@ const rpc0 = (fn, ...args) => (inGAS
 // 書き込み（保存・追加・更新・削除）の数を数える。読み込み（loadAll）の最中に書き込みがあったら、その読み込みの結果は古いので捨てる
 // （捨てないと、押した「見た」が、あとから届いた古いデータで元に戻ってしまう）
 let writeRev = 0, pendingWrites = 0;
-const isWriteFn = fn => /^(add|update|set|remove|save)/.test(fn);
+const isWriteFn = fn => /^(add|update|set|remove|save|send)/.test(fn);
 const rpc = async (fn, ...args) => {
   const w = isWriteFn(fn); if (w) { pendingWrites++; writeRev++; }
   try { return await rpc0(fn, ...args); } finally { if (w) { pendingWrites--; writeRev++; } }
@@ -413,6 +413,12 @@ function scY() { return scEl().scrollTop; }
 function scTo(y) { scEl().scrollTop = y; }
 let anchorGen = 0, formDirty = false, savedMark = { id: "", t: 0 };
 const justSaved = id => savedMark.id === id && Date.now() - savedMark.t < 4000;   // formDirty: 入力フォーム（評価・作品の詳細）に未保存の入力があるあいだは、データ更新による描き直しをしない
+// Notionの「記録」へ送る（見終わった作品の★・ひとこと・感想）。送ったら works.notion にページのURLが入る（2回目は送らない）
+const notionDone = w => w.notion && /^http/.test(w.notion) ? `Notionに送信済み ・ <a class="ext" href="${esc(w.notion)}" target="_blank" rel="noopener">Notionで開く</a>` : "Notionに記録済み";
+async function sendNotion(id) {
+  try { const r = await rpc("sendNotion", id); const w = works.find(x => x.id === id); if (w && r && r.url) w.notion = r.url; refresh(); return r && r.already ? "Notionには送信済みです" : "保存して、Notionに送りました"; }
+  catch (e) { return "保存しました。Notionには送れませんでした（" + String((e && e.message) || e).slice(0, 80) + "）"; }
+}
 // 開閉などで高さが変わっても、押した場所が画面の同じ位置に残るようにする。find() は、描き直したあとの押した要素を返す
 function keepPos(find, top0) {
   const gen = ++anchorGen, fix = () => {
@@ -594,7 +600,7 @@ function drawDaily() {
       const wk = s.workId && works.find(x => x.id === s.workId), done = is === "done" || (wk && wk.status === "watched"), rateOn = !!(wk && done);
       const stale = staleDays(s, is), ask = latestAsk && latestAsk.key === k + ":" + i ? latestAsk : null;
       const tags = `${stale >= 7 ? `<span class="dstate stale">話数は${esc(String(s.latestAt).slice(5, 10).replace("-", "/"))}時点</span>` : ""}${rateOn && wk.rating == null ? `<span class="dstate near">★をつける</span>` : ""}${miss ? `<span class="dstate near">見逃し注意</span>` : ""}${is === "ok" ? "" : `<span class="dstate ${is}">${STATE_LABEL[is]}</span>`}`;
-      const rateForm = rateOn ? `<div class="ratef" data-rf="${esc(wk.id)}"><div class="rrow"><label>★ <input class="rin" type="number" inputmode="decimal" step="0.1" min="0" max="5" value="${wk.rating ?? ""}" placeholder="0〜5"></label><input class="rnote" value="${esc(wk.note)}" placeholder="ひとこと" autocomplete="off"></div><textarea class="rmemo" placeholder="感想・メモ">${esc(wk.memo)}</textarea><div class="rrow"><button class="btn" type="button" data-rs="${esc(wk.id)}">評価を保存</button><span class="ok rok">${justSaved(wk.id) ? "保存しました" : ""}</span></div></div>` : "";
+      const rateForm = rateOn ? `<div class="ratef" data-rf="${esc(wk.id)}"><div class="rrow"><label>★ <input class="rin" type="number" inputmode="decimal" step="0.1" min="0" max="5" value="${wk.rating ?? ""}" placeholder="0〜5"></label><input class="rnote" value="${esc(wk.note)}" placeholder="ひとこと" autocomplete="off"></div><textarea class="rmemo" placeholder="感想・メモ">${esc(wk.memo)}</textarea><div class="rrow">${wk.notion ? `<button class="btn" type="button" data-rs="${esc(wk.id)}">評価を保存</button>` : `<button class="btn" type="button" data-rs="${esc(wk.id)}" data-ns="1">保存してNotionに送る</button><button class="linkbtn" type="button" data-rs="${esc(wk.id)}">保存だけ</button>`}<span class="ok rok">${justSaved(wk.id) ? "保存しました" : ""}</span></div>${wk.notion ? `<span class="meta">${notionDone(wk)}</span>` : ""}</div>` : "";
       const more = open ? `<div class="dmore"><span class="meta">${itemMeta(s)}</span>${watchLink(s) ? `<span class="meta">${watchLink(s)}${whenText(s)}</span>` : ""}<span class="meta svcpick">見るサイト: ${SVC_ORDER.map(sk => `<button class="svcb ${pickSvc(s) === sk ? "on" : ""}" type="button" data-sp="${k}:${i}:${sk}">${SVC[sk].label}</button>`).join("")}${s.links && s.links.pick ? `<button class="linkbtn" type="button" data-sp="${k}:${i}:">おまかせに戻す</button>` : `<small>（自動）</small>`}</span><span class="meta">${latestText(s)}${s.finalDate ? ` ・ 最終回 ${esc(s.finalDate)}` : ""} ・ <button class="linkbtn" type="button" data-dl="${k}:${i}">視聴可能話数を${Number(s.latest) ? "変更" : "設定"}</button></span>${unsure ? `<span class="meta" style="color:var(--alert)">最新話をアプリで確認できていません。配信サイトを見て、視聴可能話数（／◯話）を実際の数に直してください。</span>` : ""}${miss ? `<span class="meta" style="color:var(--butter-ink)">TVerの見逃し配信のみ。契約中のサービスでは見られません</span>` : ""}<span class="meta"><a class="ext" href="${esc(searchUrl(s.title, s.kind))}" target="_blank" rel="noopener noreferrer">ネットで検索</a>${s.workId ? ` ・ <a class="ext" href="#w-${esc(s.workId)}">作品のページ</a>` : ""} ・ ${rmHtml(k, i)}</span>${rateForm}</div>` : "";
       return { seen, html: `<div class="dline ${seen ? "seen" : miss ? "miss" : ""} ${unsure ? "unsure" : ""} ${open ? "open" : ""}" data-ak="l:${k}:${esc(key)}"><div class="dtop"><button class="dtitle" type="button" data-tg="${esc(key)}">${esc(s.title)}<span class="chev">${open ? "▲" : "▼"}</span></button>${actHtml(k, i, s, seen, copy)}</div><div class="dsub">${watchChip(s)}<span>${latestShort}</span>${s.filmarks != null ? `<span class="fmv">★${Number(s.filmarks).toFixed(1)}</span>` : ""}${tags}</div>${more}${ask ? `<div class="lask"><span>視聴可能話数を変更しようとしています、正しいですか？（${Number(s.latest) ? esc(s.latest) + "話" : "未設定"} → ${ask.n}話）</span><div class="rrow"><button class="btn" type="button" data-ly="${k}:${i}">はい、変更する</button><button class="btn ghost" type="button" data-ln="${k}:${i}">やめる</button></div></div>` : ""}</div>` }; });
     const seenRows = rows.filter(r => r.seen), items = its.length
@@ -632,7 +638,8 @@ function drawDaily() {
     const ok = f.querySelector(".rok"); b.disabled = true;
     const patch = { rating: num(f.querySelector(".rin").value), note: f.querySelector(".rnote").value.trim(), memo: f.querySelector(".rmemo").value, updatedAt: now() };
     if (w.status !== "watched") { patch.status = "watched"; patch.progress = ""; patch.finishedAt = now(); patch.period = today().slice(0, 7); }
-    try { await db.doc("works/" + id).update(patch); formDirty = false; savedMark = { id, t: Date.now() }; ok.textContent = "保存しました"; } catch { ok.textContent = "保存できませんでした"; }
+    try { await db.doc("works/" + id).update(patch); formDirty = false; savedMark = { id, t: Date.now() }; ok.textContent = "保存しました"; } catch { ok.textContent = "保存できませんでした"; b.disabled = false; return; }
+    if (b.dataset.ns) { ok.textContent = "Notionに送っています…"; const m = await sendNotion(id); ok.textContent = m; savedMark = { id: "", t: 0 }; }
     b.disabled = false;
   });
   box.querySelectorAll("[data-rw]").forEach(b => b.onclick = async () => {
@@ -758,6 +765,7 @@ function detailFormHtml(w) {
       <div class="field wide"><label for="f_note">一言</label><input id="f_note" value="${esc(w.note)}" placeholder="ひとことで言うと"></div>
       <div class="field wide"><label for="f_tags">好みタグ（、で区切る）</label><input id="f_tags" value="${esc((w.tags || []).join("、"))}" placeholder="例: 泣ける、スポ根"></div>
       <div class="field wide"><label for="f_memo">感想・メモ</label><textarea id="f_memo">${esc(w.memo)}</textarea></div>
+      <div class="field wide" data-for="watched"><label>Notionの「記録」</label>${w.notion ? `<span class="meta">${notionDone(w)}</span>` : `<span><button class="btn ghost" type="button" id="nsend">保存してNotionに送る</button> <span class="ok" id="nmsg" role="status"></span></span>`}</div>
       <div class="actions">
         <button class="btn full" type="submit">保存する</button>
         <button class="btn ghost" type="button" id="finish">見終わった状態にする</button>
@@ -778,8 +786,7 @@ function bindDetailForm(w, onGone) {
   };
   $("#f_status").onchange = syncFields; $("#f_kind").onchange = syncFields; syncFields();
   $("#finish").onclick = () => { $("#f_status").value = "watched"; if (!$("#f_period").value) $("#f_period").value = today().slice(0, 7); syncFields(); $("#f_rating").focus(); };
-  $("#dform").addEventListener("submit", async e => {
-    e.preventDefault();
+  const save = async () => {
     const tags = $("#f_tags").value.split(/[、,，]/).map(t => t.trim()).filter(Boolean);
     const patch = {
       title: $("#f_title").value.trim() || w.title, kind: $("#f_kind").value, status: $("#f_status").value,
@@ -790,9 +797,16 @@ function bindDetailForm(w, onGone) {
     };
     if (patch.status === "watched" && w.status !== "watched") patch.finishedAt = now();
     const el = $("#saved");
-    try { await db.doc("works/" + w.id).update(patch); formDirty = false; savedMark = { id: w.id, t: Date.now() }; el.textContent = "保存しました"; setTimeout(() => { if (el.isConnected) el.textContent = ""; }, 2500); }
-    catch { el.textContent = "保存できませんでした。もう一度試してください。"; }
-  });
+    try { await db.doc("works/" + w.id).update(patch); formDirty = false; savedMark = { id: w.id, t: Date.now() }; el.textContent = "保存しました"; setTimeout(() => { if (el.isConnected) el.textContent = ""; }, 2500); return true; }
+    catch { el.textContent = "保存できませんでした。もう一度試してください。"; return false; }
+  };
+  $("#dform").addEventListener("submit", e => { e.preventDefault(); save(); });
+  const ns = $("#nsend");
+  if (ns) ns.onclick = async () => {
+    const msg = $("#nmsg"); ns.disabled = true;
+    if (await save()) { msg.textContent = "Notionに送っています…"; const m = await sendNotion(w.id); if (msg.isConnected) msg.textContent = m; }
+    if (ns.isConnected) ns.disabled = false;
+  };
   const del = $("#del");
   del.onclick = async () => {
     if (!del.classList.contains("armed")) { del.classList.add("armed"); del.textContent = "本当に削除する"; setTimeout(() => { if (del.isConnected) { del.classList.remove("armed"); del.textContent = "削除"; } }, 4000); return; }
