@@ -430,6 +430,56 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); }
 
 <div id="topband"></div><div id="scr"><div class="wrap" id="app" lang="ja"></div></div>
 
+<script>
+// 2026-12-02: 保存中（「見た」など）の通信の数を数える（下の「更新する」が、保存が終わるまで待つため。app.js は Client.gs と同じ中身なので触らない）
+window.updBusy = 0;
+(function () { const f0 = window.fetch.bind(window); window.fetch = function (u, o) {
+  let w = false; try { w = !!(o && o.method === "POST" && /^(add|update|set|remove|save)/.test(JSON.parse(o.body).fn)); } catch (e) {}
+  if (!w) return f0(u, o); window.updBusy++; const p = f0(u, o); p.finally(() => { window.updBusy--; }).catch(() => {}); return p;
+}; })();
+</script>
 <script src="app.js"></script>
+<style>
+#updBar { position: fixed; left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-top, 0px)); z-index: 9998; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 14px; background: var(--accent, #3a4db3); color: #fff; font-size: .86rem; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+#updBar span { flex: 1; font-weight: 700; }
+#updBar button { border: 0; border-radius: 10px; padding: 6px 12px; font: inherit; font-weight: 700; background: #fff; color: var(--accent, #3a4db3); cursor: pointer; }
+#updBar .updX { background: transparent; color: #fff; padding: 6px 8px; }
+</style>
+<script>
+// 2026-12-02: 新しい版の確認（献立買物帳と同じ見た目・動き）。開いた時・裏から戻った時に、公開中の index.html と app.js を
+//   今動いている物（端末の控え）と比べ、違えば上に「新しい版があります［更新する］」を出す。押すと読み直すだけ（鍵・控えのデータはそのまま）。
+//   この仕組みはホーム画面アプリ（GitHub）だけ。Apps Script 側の Client.gs には入れない
+(function () {
+  const base = location.href.split("#")[0].split("?")[0], appUrl = new URL("app.js", base).href;
+  const get = async (u, mode) => { const r = await fetch(u, { cache: mode }); if (!r.ok) throw new Error(r.status); return r.text(); };
+  let mine = null, updLast = 0;
+  const loadMine = async () => { if (!mine) mine = { page: await get(location.href.split("#")[0], "force-cache"), app: await get(appUrl, "force-cache") }; return mine; };
+  const typing = () => [...document.querySelectorAll("textarea, input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit])")].some(el => el.value && el.value.trim() && el.offsetParent !== null);
+  async function goUpdate(btn) {
+    if (typing() && !confirm("入力中の文字があります。更新すると消えます。更新しますか？")) return;
+    btn.disabled = true; btn.textContent = "更新中…";
+    for (let i = 0; i < 40 && window.updBusy > 0; i++) await new Promise(r => setTimeout(r, 250));   // 保存中（「見た」など）は終わるまで待つ
+    await new Promise(r => setTimeout(r, 1200));   // データの控えの保存（1秒後）を待つ
+    try { await get(appUrl, "reload"); } catch (e) {}   // 端末の控えの app.js も新しくしてから読み直す
+    location.replace(base + "?v=" + Date.now());
+  }
+  async function checkUpdate() {
+    if (Date.now() - updLast < 60000 || document.getElementById("updBar")) return; updLast = Date.now();
+    try {
+      const m = await loadMine();
+      const page = await get(base + "?v=" + Date.now(), "no-store"), app = await get(appUrl + "?v=" + Date.now(), "no-store");
+      if (page.length < 1000 || app.length < 1000 || (page === m.page && app === m.app)) return;
+      const bar = document.createElement("div"); bar.id = "updBar";
+      bar.innerHTML = '<span>新しい版があります</span><button type="button">更新する</button><button type="button" class="updX" aria-label="閉じる">×</button>';
+      bar.querySelector("button").onclick = e => goUpdate(e.currentTarget);
+      bar.querySelector(".updX").onclick = () => bar.remove();
+      document.body.appendChild(bar);
+    } catch (e) {}
+  }
+  loadMine().catch(() => {});   // 開いた直後に、今動いている物を控える
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(); });
+  setTimeout(checkUpdate, 3000);
+})();
+</script>
 
 </body></html>
