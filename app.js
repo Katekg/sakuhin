@@ -1138,7 +1138,7 @@ const TOOLS = [
     async execute(i) {
       const w = works.find(x => x.id === String(i.work_id)); if (!w) throw new Error("そのidの作品はありません");
       const patch = { ...pickPatch(i), updatedAt: now() };
-      if (patch.status === "watched" && w.status !== "watched") { patch.finishedAt = now(); if (!patch.period && !w.period) patch.period = today().slice(0, 7); }
+      if (patch.status === "watched" && w.status !== "watched") { patch.finishedAt = now(); if (!patch.period && !w.period) patch.period = today().slice(0, 7); if (patch.progress == null) patch.progress = ""; }   // 2026-12-03: 画面の「見た」と同じく、見終わったら見た話数（現在地）を消す
       await db.doc("works/" + w.id).update(patch);
       logLine(`更新しました: ${patch.title || w.title}${patch.status ? "（" + SL[patch.status] + "）" : ""}${patch.rating != null ? " ★" + patch.rating : ""}`, w.id);
       return { ok: true };
