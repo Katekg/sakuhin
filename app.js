@@ -50,17 +50,20 @@ function watchLink(e) {
 const whenText = e => { const k = pickSvc(e), w = k && e.when && e.when[k]; return w ? `<span class="whenb">${esc(w)}</span>` : ""; };
 const tlink = (t, k) => `<a class="ext" href="${esc(searchUrl(t, k))}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`;
 const num = v => { const n = parseFloat(v); return isNaN(n) ? null : Math.round(Math.min(5, Math.max(0, n)) * 10) / 10; };
-const TABS = [["", "追いかけ"], ["rec", "記録"], ["queue", "観たい"], ["chat", "相談"]];
+// 2026-12-04: 記録はNotionの「記録」に一本化（タブはNotionを開くだけ）。相談タブは「設定」（配信サイトと好みの分析をそのまま並べる）
+const NOTION_REC = "https://www.notion.so/42af545ace0d81f8854df514632c519e";
+const TABS = [["", "追いかけ"], ["queue", "観たい"], ["notion", "記録"], ["chat", "設定"]];
 // 下のタブのアイコン（線画）
 const TAB_ICON = {
   "": `<rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M10.5 8.5v5l4-2.5Z"/><path d="M8 20h8"/>`,
   rec: `<path d="m12 3.5 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.8l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8Z"/>`,
   queue: `<path d="M6.5 3.5h11v17L12 16.5l-5.5 4Z"/>`,
   taste: `<path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20Z"/>`,
-  chat: `<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.2 3.6c-.5.4-1.3.1-1.3-.6V16.1A2.5 2.5 0 0 1 4 13.5Z"/>`
+  notion: `<path d="m12 3.5 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.8l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8Z"/>`,
+  chat: `<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/>`
 };
 const tabsHtml = a => `<nav class="tabs">${TABS.map(([h, l]) => `<button type="button" data-tab="${h}" ${a === h ? 'aria-current="page"' : ""}><svg viewBox="0 0 24 24" aria-hidden="true">${TAB_ICON[h]}</svg><span>${l}</span></button>`).join("")}</nav>`;
-const bindTabs = () => { app.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { location.hash = b.dataset.tab; }); const rb = $("#refreshBtn"); if (rb) rb.onclick = runRefresh; };
+const bindTabs = () => { app.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { if (b.dataset.tab === "notion") window.open(NOTION_REC, "_blank", "noopener"); else location.hash = b.dataset.tab; }); const rb = $("#refreshBtn"); if (rb) rb.onclick = runRefresh; };
 // 右上に「自動更新」の日時（毎日の自動確認で最後に更新した日時）を出す
 function syncHtml() {
   const t = refreshInfo && Date.parse(refreshInfo.lastRunAt || "");
@@ -187,7 +190,7 @@ function parseHash() {
   if (h.startsWith("w-")) { view = "detail"; detailId = h.slice(2); }
   else if (h.startsWith("chat-")) { view = "chat"; chatId = h.slice(5); detailId = null; }
   else if (h === "taste") { view = "chat"; chatId = "taste"; detailId = null; }
-  else { detailId = null; view = { "": "follow", follow: "follow", rec: "watched", queue: "queue", chat: "chats" }[h] || "follow"; }
+  else { detailId = null; view = { "": "follow", follow: "follow", queue: "queue", chat: "chats" }[h] || "follow"; }
 }
 function renderView() {
   detailBuilt = false; formDirty = false; if (view !== "watched" && view !== "queue") openCard = null;
@@ -350,7 +353,7 @@ function drawList() {
   $("#sub").textContent = st === "watched"
     ? `${all.length}作品${rated.length ? `・平均★${(rated.reduce((s, w) => s + w.rating, 0) / rated.length).toFixed(1)}` : ""}`
     : `${all.length}作品`;   // 2026-12-04: 要約は短く（長いと「中」だけが2行目に落ちていた）
-  if (!all.length) { box.innerHTML = `<p class="empty">${st === "watched" ? "まだ記録がありません。上の「作品を追加」から入れるか、「相談」タブで見終わった作品を伝えてください。" : "観たい作品はありません。「相談」タブでおすすめを頼むと、ここに積めます。"}</p>`; return; }
+  if (!all.length) { box.innerHTML = `<p class="empty">${st === "watched" ? "まだ記録がありません。上の「作品を追加」から入れるか、「相談」タブで見終わった作品を伝えてください。" : "観たい作品はありません。「設定」の「好みに合いそうな作品」から積めます。"}</p>`; return; }
   if (!arr.length) { box.innerHTML = `<p class="empty">条件に合う作品がありません。</p>`; return; }
   box.innerHTML = `<div class="list">${arr.slice(0, shown).map(w => cardHtml(w, st, badges && badges.get(w.id))).join("")}</div>` +
     (arr.length > shown ? `<div class="row" style="justify-content:center;margin-top:10px"><button class="btn ghost more" type="button" id="more">残り${arr.length - shown}件を表示</button></div>` : "");
@@ -820,7 +823,7 @@ function bindDetailForm(w, onGone) {
 }
 function backToList() {
   const w = works.find(x => x.id === detailId);
-  location.hash = w ? ({ watched: "rec", queue: "queue", following: "", waiting: "", dropped: "" }[w.status] ?? "") : "";
+  location.hash = w ? ({ queue: "queue", waiting: "queue", dropped: "queue" }[w.status] ?? "") : "";
 }
 
 // ===== 好み（相談タブの固定チャット「好みの分析」の上に出す） =====
@@ -838,7 +841,7 @@ function drawTaste() {
   }).join("");
   box.innerHTML = `
     <section class="panel"><h3>好みの傾向</h3>
-      ${traits.length ? `<ul class="traits">${traits.map((t, i) => li(t, i, "traits")).join("")}</ul>` : `<p class="empty">まだ傾向がありません。下のフォームか「相談」タブで足せます。</p>`}
+      ${traits.length ? `<ul class="traits">${traits.map((t, i) => li(t, i, "traits")).join("")}</ul>` : `<p class="empty">まだ傾向がありません。下のフォームか「AIに相談」で足せます。</p>`}
       <form class="row" id="tForm" style="align-items:stretch">
         <input class="input" name="label" placeholder="見出し（例: ラブコメ）" style="flex:1 1 9em">
         <select class="input" name="kind" aria-label="好きか苦手か"><option value="like">好き</option><option value="dislike">苦手</option></select>
@@ -1213,11 +1216,20 @@ const mdLite = t => esc(t)
   .replace(/\*\*(.+?)\*\*/g, (m, x) => works.some(w => normT(w.title) === normT(unesc(x))) ? wkBtn(x) : `<strong>${x}</strong>`)
   .replace(/^#{1,6}\s*/gm, "");
 // 相談の一覧: 固定の2つ（好みの分析・視聴できる配信サイト）と、ふつうの相談
+// 2026-12-04: 「設定」画面（前の相談タブ）。視聴できる配信サイトと好みの分析を、そのまま画面に並べる。AIに相談したいときだけ、各見出しの「AIに相談」から会話を開く
 function renderChatList() {
-  app.innerHTML = header("チャット", "chat") + `<div class="clist" id="clist"></div><a class="btn ghost" id="sheetLink" href="${esc(sheetUrl)}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;margin-top:14px">データのスプレッドシートを開く ↗</a>`;
-  bindTabs(); drawChatList();
+  app.innerHTML = header("設定", "chat") + `
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:6px"><h3 class="chead">視聴できる配信サイト</h3><a class="linkbtn" href="#chat-services">AIに相談 →</a></div>
+    <section class="panel"><div id="svcBox"></div></section>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:6px"><h3 class="chead">好みの分析</h3><a class="linkbtn" href="#chat-taste">AIに相談 →</a></div>
+    <div id="tasteBox" style="display:grid;gap:12px"></div>
+    <a class="btn ghost" href="${esc(NOTION_REC)}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;margin-top:14px">見た・読んだの記録（Notion）を開く ↗</a>
+    <a class="btn ghost" id="sheetLink" href="${esc(sheetUrl)}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;margin-top:8px">データのスプレッドシートを開く ↗</a>`;
+  bindTabs(); drawChatList(true);
 }
-function drawChatList() {
+// 追加フォームに入力中のときは、データ更新で描き直さない（入力が消えないように）
+function drawChatList(force) { if (!force && [...app.querySelectorAll("#tForm input, #svcForm input")].some(i => i.value.trim())) return; drawServices(); drawTaste(); const sl = $("#sheetLink"); if (sl && sheetUrl) sl.href = sheetUrl; }
+function drawChatListOld() {   // 前の相談の一覧（使っていない。会話のデータはシートの chats に残っている）
   const el = $("#clist"); if (!el) return;
   const paid = services.filter(x => x.type === "paid" && svcActive(x)).map(x => x.name), free = services.filter(x => x.type !== "paid").map(x => x.name);
   const pinMeta = { taste: PIN.taste.sub, services: `契約中: ${paid.join("・") || "未登録"}${free.length ? " ／ 無料: " + free.join("・") : ""}` };
@@ -1255,7 +1267,7 @@ function drawServices() {
 function renderChat() {
   const c = getChat(chatId); turns = c.turns || (c.turns = []); chatLog = c.log || (c.log = []);
   app.innerHTML = `<form class="composer topbar" id="composer"><textarea id="chatInput" rows="1" placeholder="${c.kind === "taste" ? "例: 私の好みを分析して" : c.kind === "services" ? "例: 無料のおすすめを追加して" : "例: 作品セッションをしたい"}"></textarea><button class="btn" type="submit" id="sendBtn">送信</button></form>` + header("", "chat") + `
-    <div class="chat-head"><button class="linkbtn" type="button" id="backList">← 一覧</button><b class="ctitle">${esc(c.title)}</b><button class="linkbtn" type="button" id="newChat">この会話を消す</button></div>` +
+    <div class="chat-head"><button class="linkbtn" type="button" id="backList">← 設定</button><b class="ctitle">${esc(c.title)}</b><button class="linkbtn" type="button" id="newChat">この会話を消す</button></div>` +
     (c.kind === "taste" ? `<details class="fold" id="tasteFold" ${store.get("tasteFold") === "closed" ? "" : "open"}><summary>好みの傾向とおすすめ</summary><div id="tasteBox" style="display:grid;gap:12px"></div></details>` : "") +
     (c.kind === "services" ? `<details class="fold" open><summary>登録している配信サイト</summary><div id="svcBox"></div></details>` : "") +
     `<div class="chat" id="chatLog"></div><div class="starters" id="starters"></div>`;
