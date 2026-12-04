@@ -339,7 +339,14 @@ function drawList() {
   $("#kindChips").innerHTML = [["all", "すべて", all.length], ...KINDS.filter(([k]) => counts[k]).map(([k, l]) => [k, l, counts[k]])]
     .map(([k, l, n]) => `<button class="fchip" type="button" data-k="${k}" aria-pressed="${F.kind === k}">${l}<small>${n}</small></button>`).join("");
   $("#kindChips").querySelectorAll(".fchip").forEach(b => b.onclick = () => { F.kind = b.dataset.k; shown = 60; store.set("filt", { ...F, q: "" }); drawList(); });
-  let arr = all.filter(w => F.kind === "all" || w.kind === F.kind);
+  // 2026-12-04: 「今すぐ見られる」= 契約中の有料サービスで見放題の作品だけに絞る（似たアプリの「自分の契約だけ」絞り込みを参考）
+  const canNow = w => w.kind !== "book" && w.kind !== "manga" && paidSvcs(w).length > 0, nowOn = st === "queue" && lst === "queue";
+  if (nowOn) {
+    const nN = all.filter(w => (F.kind === "all" || w.kind === F.kind) && canNow(w)).length;
+    $("#kindChips").insertAdjacentHTML("beforeend", `<button class="fchip" type="button" data-now aria-pressed="${!!F.now}">▶ 今すぐ見られる<small>${nN}</small></button>`);
+    $("#kindChips").querySelector("[data-now]").onclick = () => { F.now = !F.now; shown = 60; store.set("filt", { ...F, q: "" }); drawList(); };
+  }
+  let arr = all.filter(w => (F.kind === "all" || w.kind === F.kind) && (!nowOn || !F.now || canNow(w)));
   const q = F.q.trim().toLowerCase();
   if (q) arr = arr.filter(w => [w.title, (w.tags || []).join(" "), w.note, w.memo, w.creator].join(" ").toLowerCase().includes(q));
   let badges = null;
