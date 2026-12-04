@@ -663,11 +663,12 @@ function nextHtml(tk) {
   const shown = nextAll ? list : list.slice(0, 4);
   const rows = shown.map(({ k, l, i, s, miss }) => {
     const latest = Number(s.latest) || 0, se = seenEpOf(s), key = normT(s.title);
-    const btn = latest ? `<button class="btn" type="button" data-p="${k}:${i}">第${se + 1}話を見た</button>` : `<button class="btn" type="button" data-w="${k}:${i}">見た</button>`;
+    const btn = latest ? `<button class="btn" type="button" data-p="${k}:${i}">第${se + 1}話を見た</button>` : `<button class="btn" type="button" data-w="${k}:${i}">今週分を見た</button>`;
     return `<div class="dline ${miss ? "miss" : ""}"><div class="dtop"><button class="dtitle" type="button" data-jump="${k}|${esc(key)}"><span class="dlday ${k === tk ? "td" : ""}">${k === tk ? "今日" : l}</span>${esc(s.title)}</button><div class="prog">${btn}</div></div><div class="dsub">${watchChip(s)}${k === tk && whenText(s) ? whenText(s) : ""}${leftHtml(s)}${latest ? `<span>${se}／${latest}話${s.total ? `（全${esc(s.total)}）` : ""}</span>` : `<span>最新未確認</span>`}${miss ? `<span class="dstate near">${missText(k)}</span>` : ""}</div>${barHtml(s)}</div>`;
   }).join("");
   const more = list.length > 4 ? `<button class="linkbtn nmore" type="button" data-nm>${nextAll ? "少なく表示" : `ほか${list.length - 4}件も表示`}</button>` : "";
-  return `<div class="nextw"><h3>次に見る <span class="tbadge un">${list.length}</span></h3>${rows}${more}</div>`;
+  const restN = list.reduce((a, x) => a + Math.max(0, (Number(x.s.latest) || 0) - seenEpOf(x.s)), 0);
+  return `<div class="nextw"><h3>次に見る <span class="tbadge un">${list.length}作品</span>${restN ? `<small class="meta">あと${restN}話</small>` : ""}</h3>${rows}${more}</div>`;
 }
 let dayInit = false;   // アプリを開いて、データが入って最初に描くとき、今日の曜日だけ開いておく
 function drawDaily() {
