@@ -256,6 +256,9 @@ function cardHtml(w, st, badge) {
   else if (w.waitFor) extra += `<p class="snip">待っているもの: ${esc(w.waitFor)}${w.dueDate ? `（${esc(w.dueDate)}）` : ""}</p>`;
   else if (w.note) extra += `<p class="snip">${esc(w.note)}</p>`;
   const due = dueBadge(w);
+  // 2026-12-04: 観たいの作品は、契約中の有料サービスで見放題なら「Netflixで見放題」を出す（Filmarksの配信情報。次に見るものを選びやすく）
+  const vod = w.status === "queue" && w.kind !== "book" && w.kind !== "manga" ? paidSvcs(w) : [];
+  if (vod.length) extra = `<p class="snip vodl">${esc(vod.join("・"))}で見放題</p>` + extra;
   return `<div class="cardw"><button class="card ${openCard === w.id ? "open" : ""}" type="button" data-id="${esc(w.id)}">
     <div class="cmain"><div class="cline"><span class="kb k-${esc(w.kind)}">${KL[w.kind] || "その他"}</span>${badge || ""}${due}${(w.tags || []).slice(0, 3).map(t => `<span class="tag">${esc(t)}</span>`).join("")}</div>
     <h3>${esc(w.title)}</h3>${bits.length ? `<div class="meta">${bits.join(" ・ ")}</div>` : ""}${extra}</div>${score}</button>${openCard === w.id ? `<div class="cdetail"><div class="cline"><a class="ext" href="${esc(searchUrl(w.title, w.kind))}" target="_blank" rel="noopener noreferrer">ネットで検索</a>${watchLink(w)}</div>${detailFormHtml(w)}</div>` : ""}</div>`;
@@ -307,7 +310,7 @@ function renderList(st) {
   const isW = st === "watched";
   app.innerHTML = header("", isW ? "rec" : "queue") +
     (isW ? "" : `<div class="chips" id="stChips"></div>`) + `<div class="chips" id="kindChips"></div>
-     <div class="row"><input class="input" id="q" type="search" placeholder="タイトル・タグ・感想で探す" value="${esc(F.q)}" autocomplete="off">
+     <div class="row"><input class="input" id="q" type="search" placeholder="作品名・タグで探す" value="${esc(F.q)}" autocomplete="off">
        <select class="input" id="sort" aria-label="並び順">${isW ? "" : `<option value="aff">好みに近い順</option>`}<option value="score">${isW ? "★が高い順" : "平均スコア順"}</option><option value="new">新しい順</option><option value="title">五十音順</option></select></div>
      ${addFormHtml(isW ? ["watched", "queue"] : ["queue", "watched"], st)}
      <p class="msg" id="addMsg"></p>
@@ -345,8 +348,8 @@ function drawList() {
   } else arr.sort(SORTS[st === "queue" && F.qsort !== "aff" ? F.qsort : F.sort](st === "queue" ? "queue" : st));
   const rated = all.filter(w => w.rating != null);
   $("#sub").textContent = st === "watched"
-    ? `${all.length}作品を記録${rated.length ? `・平均★${(rated.reduce((s, w) => s + w.rating, 0) / rated.length).toFixed(2)}` : ""}`
-    : `${all.length}作品が${{ queue: "順番待ち", waiting: "リリース待ち", dropped: "中断" }[lst] || ""}`;
+    ? `${all.length}作品${rated.length ? `・平均★${(rated.reduce((s, w) => s + w.rating, 0) / rated.length).toFixed(1)}` : ""}`
+    : `${all.length}作品`;   // 2026-12-04: 要約は短く（長いと「中」だけが2行目に落ちていた）
   if (!all.length) { box.innerHTML = `<p class="empty">${st === "watched" ? "まだ記録がありません。上の「作品を追加」から入れるか、「相談」タブで見終わった作品を伝えてください。" : "観たい作品はありません。「相談」タブでおすすめを頼むと、ここに積めます。"}</p>`; return; }
   if (!arr.length) { box.innerHTML = `<p class="empty">条件に合う作品がありません。</p>`; return; }
   box.innerHTML = `<div class="list">${arr.slice(0, shown).map(w => cardHtml(w, st, badges && badges.get(w.id))).join("")}</div>` +
@@ -486,7 +489,7 @@ const missable = s => {
   return av.every(k => k === "tver" || k === "abema") && !/Disney|ディズニー|YouTube|ユーチューブ/i.test(String(s.service || ""));
 };
 let editKey = "";
-// 視聴可能話数（分母）の編集: editLatestKey=入力中の枠、latestAsk=確認待ちの変更 {key, n}
+// 配信済みの話数（分母。旧称「視聴可能話数」）の編集: editLatestKey=入力中の枠、latestAsk=確認待ちの変更 {key, n}
 let editLatestKey = "", latestAsk = null;
 // アニメで、最新話がアプリで確認できない（最新話が未設定、または確認日が7日以上前）もの。赤い細い枠で囲み、「最新まで見た」には移さない
 const staleDays = (s, is) => Number(s.latest) && s.latestAt && is !== "final" && is !== "done" ? Math.floor((Date.now() - Date.parse(s.latestAt + "T00:00:00")) / 864e5) : 0;
@@ -509,12 +512,12 @@ async function setLatest(day, i, n) {
 // タップで広げて出す: 放送の説明・配信時刻・最終回の日・確認日・ネットで検索・作品のページ・枠から外す
 function actHtml(k, i, s, seen, copy = LOOP_MID) {
   const latest = Number(s.latest) || 0, se = seenEpOf(s), key = k + ":" + i;
-  const lin = ph => `<span>／<input class="numin lin" type="number" inputmode="numeric" pattern="[0-9]*" min="1" value="${latest || ""}" placeholder="${ph}" data-el="${key}" aria-label="視聴可能話数">話</span>`;
+  const lin = ph => `<span>／<input class="numin lin" type="number" inputmode="numeric" pattern="[0-9]*" min="1" value="${latest || ""}" placeholder="${ph}" data-el="${key}" aria-label="配信済みの話数">話</span>`;
   if (!latest) return `<div class="prog">${editLatestKey === key && copy === LOOP_MID ? lin("話数") : ""}<button class="btn ${seen ? "seenbtn" : ""}" type="button" data-w="${key}" aria-pressed="${seen}">${seen ? "✓ 見た" : "見た"}</button></div>`;
   const num = editKey === key && copy === LOOP_MID
     ? `<input class="numin" type="number" inputmode="numeric" pattern="[0-9]*" min="0" max="${latest}" value="${se}" data-e="${key}" aria-label="見た話数">`
     : `<button class="numb" type="button" data-n="${key}" aria-label="見た話数を直す">${se}</button>`;
-  const den = editLatestKey === key && copy === LOOP_MID ? lin("") : `<button class="denb" type="button" data-dl="${key}" aria-label="視聴可能話数を直す">／${latest}話</button>`;
+  const den = editLatestKey === key && copy === LOOP_MID ? lin("") : `<button class="denb" type="button" data-dl="${key}" aria-label="配信済みの話数を直す">／${latest}話</button>`;
   return `<div class="prog">${num}${den}<button class="btn ${seen ? "seenbtn" : ""}" type="button" data-p="${key}" ${seen ? "disabled" : ""}>${seen ? "✓" : "見た"}</button></div>`;
 }
 const rmHtml = (k, i) => `<button class="linkbtn" type="button" data-x="${k}:${i}">枠から外す</button>`;
@@ -545,7 +548,9 @@ function refreshWarn() {
   if (!t) return `<p class="note">最新話は、毎朝5時ごろに自動で確認して更新されます（まだ一度も実行されていません。右上の「今すぐ更新」でも更新できます）。</p>`;
   return Date.now() - t >= 2 * 864e5 ? `<p class="note">2日以上確認されていません。右上の「今すぐ更新」を押してください。</p>` : "";
 }
-const itemMeta = s => `${esc(s.service || "")}${s.airNote ? " ・ " + esc(s.airNote) : ""}${s.filmarks != null ? " ・ " + fmTag(s.title, s.kind, s.filmarks) : ""}`;
+// 2026-12-04: 放送の説明（airNote）にサービス名が入っているときは、前にサービス名を重ねない（「Hulu ・ Hulu 毎週…」になっていた）
+const svcNote = s => { const sv = String(s.service || "").trim(), an = String(s.airNote || "").trim(); return [sv && !an.includes(sv) ? esc(sv) : "", an ? esc(an) : ""].filter(Boolean).join(" ・ "); };
+const itemMeta = s => [svcNote(s), s.filmarks != null ? fmTag(s.title, s.kind, s.filmarks) : ""].filter(Boolean).join(" ・ ");
 function drawTonight() {
   const el = $("#tonight"); if (!el) return;
   if (!loaded) { el.innerHTML = ""; return; }
@@ -601,8 +606,8 @@ function drawDaily() {
       const stale = staleDays(s, is), ask = latestAsk && latestAsk.key === k + ":" + i ? latestAsk : null;
       const tags = `${stale >= 7 ? `<span class="dstate stale">話数は${esc(String(s.latestAt).slice(5, 10).replace("-", "/"))}時点</span>` : ""}${rateOn && wk.rating == null ? `<span class="dstate near">★をつける</span>` : ""}${miss ? `<span class="dstate near">見逃し注意</span>` : ""}${is === "ok" ? "" : `<span class="dstate ${is}">${STATE_LABEL[is]}</span>`}`;
       const rateForm = rateOn ? `<div class="ratef" data-rf="${esc(wk.id)}"><div class="rrow"><label>★ <input class="rin" type="number" inputmode="decimal" step="0.1" min="0" max="5" value="${wk.rating ?? ""}" placeholder="0〜5"></label><input class="rnote" value="${esc(wk.note)}" placeholder="ひとこと" autocomplete="off"></div><textarea class="rmemo" placeholder="感想・メモ">${esc(wk.memo)}</textarea><div class="rrow">${wk.notion ? `<button class="btn" type="button" data-rs="${esc(wk.id)}">評価を保存</button>` : `<button class="btn" type="button" data-rs="${esc(wk.id)}" data-ns="1">保存してNotionに送る</button><button class="linkbtn" type="button" data-rs="${esc(wk.id)}">保存だけ</button>`}<span class="ok rok">${justSaved(wk.id) ? "保存しました" : ""}</span></div>${wk.notion ? `<span class="meta">${notionDone(wk)}</span>` : ""}</div>` : "";
-      const more = open ? `<div class="dmore"><span class="meta">${itemMeta(s)}</span>${watchLink(s) ? `<span class="meta">${watchLink(s)}${whenText(s)}</span>` : ""}<span class="meta svcpick">見るサイト: ${SVC_ORDER.map(sk => `<button class="svcb ${pickSvc(s) === sk ? "on" : ""}" type="button" data-sp="${k}:${i}:${sk}">${SVC[sk].label}</button>`).join("")}${s.links && s.links.pick ? `<button class="linkbtn" type="button" data-sp="${k}:${i}:">おまかせに戻す</button>` : `<small>（自動）</small>`}</span><span class="meta">${latestText(s)}${s.finalDate ? ` ・ 最終回 ${esc(s.finalDate)}` : ""} ・ <button class="linkbtn" type="button" data-dl="${k}:${i}">視聴可能話数を${Number(s.latest) ? "変更" : "設定"}</button></span>${unsure ? `<span class="meta" style="color:var(--alert)">最新話をアプリで確認できていません。配信サイトを見て、視聴可能話数（／◯話）を実際の数に直してください。</span>` : ""}${miss ? `<span class="meta" style="color:var(--butter-ink)">TVerの見逃し配信のみ。契約中のサービスでは見られません</span>` : ""}<span class="meta"><a class="ext" href="${esc(searchUrl(s.title, s.kind))}" target="_blank" rel="noopener noreferrer">ネットで検索</a>${s.workId ? ` ・ <a class="ext" href="#w-${esc(s.workId)}">作品のページ</a>` : ""} ・ ${rmHtml(k, i)}</span>${rateForm}</div>` : "";
-      return { seen, html: `<div class="dline ${seen ? "seen" : miss ? "miss" : ""} ${unsure ? "unsure" : ""} ${open ? "open" : ""}" data-ak="l:${k}:${esc(key)}"><div class="dtop"><button class="dtitle" type="button" data-tg="${esc(key)}">${esc(s.title)}<span class="chev">${open ? "▲" : "▼"}</span></button>${actHtml(k, i, s, seen, copy)}</div><div class="dsub">${watchChip(s)}<span>${latestShort}</span>${s.filmarks != null ? `<span class="fmv">★${Number(s.filmarks).toFixed(1)}</span>` : ""}${tags}</div>${more}${ask ? `<div class="lask"><span>視聴可能話数を変更しようとしています、正しいですか？（${Number(s.latest) ? esc(s.latest) + "話" : "未設定"} → ${ask.n}話）</span><div class="rrow"><button class="btn" type="button" data-ly="${k}:${i}">はい、変更する</button><button class="btn ghost" type="button" data-ln="${k}:${i}">やめる</button></div></div>` : ""}</div>` }; });
+      const more = open ? `<div class="dmore"><span class="meta">${itemMeta(s)}</span>${whenText(s) ? `<span class="meta">配信時刻:${whenText(s)}</span>` : ""}<span class="meta svcpick">見るサイト: ${SVC_ORDER.map(sk => `<button class="svcb ${pickSvc(s) === sk ? "on" : ""}" type="button" data-sp="${k}:${i}:${sk}">${SVC[sk].label}</button>`).join("")}${s.links && s.links.pick ? `<button class="linkbtn" type="button" data-sp="${k}:${i}:">おまかせに戻す</button>` : `<small>（自動）</small>`}</span><span class="meta">${latestText(s)}${s.finalDate ? ` ・ 最終回 ${esc(s.finalDate)}` : ""} ・ <button class="linkbtn" type="button" data-dl="${k}:${i}">配信済みの話数を${Number(s.latest) ? "直す" : "入れる"}</button></span>${unsure ? `<span class="meta" style="color:var(--alert)">最新話をアプリで確認できていません。配信サイトを見て、配信済みの話数（／◯話）を実際の数に直してください。</span>` : ""}${miss ? `<span class="meta" style="color:var(--butter-ink)">TVerの見逃し配信のみ。契約中のサービスでは見られません</span>` : ""}<span class="meta"><a class="ext" href="${esc(searchUrl(s.title, s.kind))}" target="_blank" rel="noopener noreferrer">ネットで検索</a>${s.workId ? ` ・ <a class="ext" href="#w-${esc(s.workId)}">作品のページ</a>` : ""} ・ ${rmHtml(k, i)}</span>${rateForm}</div>` : "";
+      return { seen, html: `<div class="dline ${seen ? "seen" : miss ? "miss" : ""} ${unsure ? "unsure" : ""} ${open ? "open" : ""}" data-ak="l:${k}:${esc(key)}"><div class="dtop"><button class="dtitle" type="button" data-tg="${esc(key)}">${esc(s.title)}<span class="chev">${open ? "▲" : "▼"}</span></button>${actHtml(k, i, s, seen, copy)}</div><div class="dsub">${watchChip(s)}<span>${latestShort}</span>${s.filmarks != null ? `<span class="fmv">★${Number(s.filmarks).toFixed(1)}</span>` : ""}${tags}</div>${more}${ask ? `<div class="lask"><span>配信済みの話数を ${Number(s.latest) ? esc(s.latest) + "話" : "未設定"} → ${ask.n}話 に直します。よいですか？</span><div class="rrow"><button class="btn" type="button" data-ly="${k}:${i}">はい、直す</button><button class="btn ghost" type="button" data-ln="${k}:${i}">やめる</button></div></div>` : ""}</div>` }; });
     const seenRows = rows.filter(r => r.seen), items = its.length
       ? rows.filter(r => !r.seen).map(r => r.html).join("") + (seenRows.length ? `<details class="seenf" data-sf="${k}" data-ak="s:${k}" ${seenState[k] ? "open" : ""}><summary>最新まで見た（${seenRows.length}件）</summary>${seenRows.map(r => r.html).join("")}</details>` : "")
       : `<div class="dline"><div class="dmain"><span class="dstate empty">${STATE_LABEL.empty}</span></div></div>`;
@@ -611,7 +616,7 @@ function drawDaily() {
       return `<div class="cand rnd ${op ? "open" : ""}" data-ak="n:${k}:${esc(w.id)}"><div class="dtop"><button class="dtitle" type="button" data-tg="${esc(rk)}">${esc(w.title)}<span class="chev">${op ? "▲" : "▼"}</span></button><button class="btn" type="button" data-rw="${k}:${esc(w.id)}">この曜日に見る</button></div><div class="dsub"><span class="rtag">${esc(sv.join("・"))}で見放題</span><span>${esc(KL[w.kind] || "")}</span>${w.avg != null ? `<span class="fmv">★${Number(w.avg).toFixed(1)}</span>` : ""}</div>${op ? `<div class="dmore"><span class="meta">${esc(w.service || "")}${w.note ? " ・ " + esc(w.note) : ""}</span><span class="meta"><a class="ext" href="${esc(searchUrl(w.title, w.kind))}" target="_blank" rel="noopener noreferrer">ネットで検索</a> ・ <a class="ext" href="#w-${esc(w.id)}">作品のページ</a></span></div>` : ""}</div>`; }).join("")}` : "";
     const pick = (cs.length || rnd.length)
       ? `<details class="cands" data-d="${k}" data-ak="d:${k}" ${candOpen ? "open" : ""}><summary>候補（${cs.length + rnd.length}件）${sel ? ` ・ 選択中 ${sel}件` : ""}</summary>${cs.length && rnd.length ? `<div class="subh">この曜日のおすすめ</div>` : ""}${cs.map(c => { const ck = "c:" + c.id, op = openRows.has(ck), fresh = isFresh(k, c), st0 = startOfCand(c), upc = st0 && st0 > today();
-        return `<div class="cand ${op ? "open" : ""} ${fresh ? "isnew" : ""}" data-ak="c:${k}:${esc(c.id)}"><div class="dtop"><button class="dtitle" type="button" data-tg="${esc(ck)}">${fresh ? `<span class="newb">新着</span>` : ""}${esc(c.title)}<span class="chev">${op ? "▲" : "▼"}</span></button><button class="btn ${picked.has(c.id) ? "" : "ghost"}" type="button" data-c="${esc(c.id)}" aria-pressed="${picked.has(c.id)}">${picked.has(c.id) ? "選択中 ✓" : "これにする"}</button></div><div class="dsub">${upc ? `<span class="upb">${esc(mdw(st0))}から</span>` : ""}${watchChip(c)}<span>${esc(KL[c.kind] || "")}</span>${c.filmarks != null ? `<span class="fmv">★${Number(c.filmarks).toFixed(1)}</span>` : ""}</div>${op ? `<div class="dmore"><span class="meta">${esc(c.service || "")}${c.airNote ? " ・ " + esc(c.airNote) : ""}${c.total ? ` ・ 全${esc(c.total)}話` : ""}</span>${upc ? `<span class="meta" style="color:var(--butter-ink)">まだ放送・配信が始まっていません（${esc(mdw(st0))}から）。先に「これにする」で、追いかけ中に入れておけます。</span>` : ""}${watchLink(c) ? `<span class="meta">${watchLink(c)}${whenText(c)}</span>` : ""}${c.why ? `<span class="meta">${esc(c.why)}</span>` : ""}<span class="meta"><a class="ext" href="${esc(searchUrl(c.title, c.kind))}" target="_blank" rel="noopener noreferrer">ネットで検索</a></span></div>` : ""}</div>`; }).join("")}${cs.length ? `<button class="btn" type="button" data-ok="${k}" ${sel ? "" : "disabled"}>${sel ? `この${sel}件で確定する` : "選んでから確定する"}</button><span class="note">「これにする」は何件でも選べます。確定するまで候補は消えません。</span>` : ""}${rhtml}</details>`
+        return `<div class="cand ${op ? "open" : ""} ${fresh ? "isnew" : ""}" data-ak="c:${k}:${esc(c.id)}"><div class="dtop"><button class="dtitle" type="button" data-tg="${esc(ck)}">${fresh ? `<span class="newb">新着</span>` : ""}${esc(c.title)}<span class="chev">${op ? "▲" : "▼"}</span></button><button class="btn ${picked.has(c.id) ? "" : "ghost"}" type="button" data-c="${esc(c.id)}" aria-pressed="${picked.has(c.id)}">${picked.has(c.id) ? "選択中 ✓" : "これにする"}</button></div><div class="dsub">${upc ? `<span class="upb">${esc(mdw(st0))}から</span>` : ""}${watchChip(c)}<span>${esc(KL[c.kind] || "")}</span>${c.filmarks != null ? `<span class="fmv">★${Number(c.filmarks).toFixed(1)}</span>` : ""}</div>${op ? `<div class="dmore"><span class="meta">${svcNote(c)}${c.total ? ` ・ 全${esc(c.total)}話` : ""}</span>${upc ? `<span class="meta" style="color:var(--butter-ink)">まだ放送・配信が始まっていません（${esc(mdw(st0))}から）。先に「これにする」で、追いかけ中に入れておけます。</span>` : ""}${whenText(c) ? `<span class="meta">配信時刻:${whenText(c)}</span>` : ""}${c.why ? `<span class="meta">${esc(c.why)}</span>` : ""}<span class="meta"><a class="ext" href="${esc(searchUrl(c.title, c.kind))}" target="_blank" rel="noopener noreferrer">ネットで検索</a></span></div>` : ""}</div>`; }).join("")}${cs.length ? `<button class="btn" type="button" data-ok="${k}" ${sel ? "" : "disabled"}>${sel ? `この${sel}件で確定する` : "選んでから確定する"}</button><span class="note">「これにする」は何件でも選べます。確定するまで候補は消えません。</span>` : ""}${rhtml}</details>`
       : `<p class="note">この曜日の候補はありません。</p>`;
     const unN = rows.filter(r => !r.seen).length, isOpen = openDays.has(k);
     const badges = `${k === tk ? `<span class="tbadge td">今日</span>` : ""}${!its.length ? `<span class="tbadge">未設定</span>` : ""}${unN ? `<span class="tbadge un">未視聴あり ${unN}</span>` : ""}${newN ? `<span class="tbadge nw">新着あり ${newN}</span>` : ""}`;
@@ -726,7 +731,7 @@ function renderFollow() {
 }
 function drawFollow() {
   drawDaily();
-  const sub = $("#sub"); if (sub) sub.textContent = `${DAYS.reduce((n, [k]) => n + itemsOf(daily[k]).length, 0)}作品を毎週追いかけ中`;
+  const sub = $("#sub"); if (sub) sub.textContent = `毎週 ${DAYS.reduce((n, [k]) => n + itemsOf(daily[k]).length, 0)}作品`;
 }
 
 // ===== 作品のページ =====
@@ -1214,7 +1219,7 @@ function renderChatList() {
 }
 function drawChatList() {
   const el = $("#clist"); if (!el) return;
-  const paid = services.filter(x => x.type === "paid").map(x => x.name), free = services.filter(x => x.type !== "paid").map(x => x.name);
+  const paid = services.filter(x => x.type === "paid" && svcActive(x)).map(x => x.name), free = services.filter(x => x.type !== "paid").map(x => x.name);
   const pinMeta = { taste: PIN.taste.sub, services: `契約中: ${paid.join("・") || "未登録"}${free.length ? " ／ 無料: " + free.join("・") : ""}` };
   const frees = chats.filter(c => c.kind === "free" && ((c.log || []).length || (c.turns || []).length)).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
   const d = u => { const t = Date.parse(u); if (isNaN(t)) return ""; const x = new Date(t); return `${x.getMonth() + 1}/${x.getDate()}`; };
