@@ -52,7 +52,7 @@ const tlink = (t, k) => `<a class="ext" href="${esc(searchUrl(t, k))}" target="_
 const num = v => { const n = parseFloat(v); return isNaN(n) ? null : Math.round(Math.min(5, Math.max(0, n)) * 10) / 10; };
 // 2026-12-04: 記録はNotionの「記録」に一本化（タブはNotionを開くだけ）。相談タブは「設定」（配信サイトと好みの分析をそのまま並べる）
 const NOTION_REC = "https://www.notion.so/42af545ace0d81f8854df514632c519e";
-const TABS = [["", "追いかけ"], ["queue", "観たい"], ["notion", "記録"], ["chat", "設定"]];
+const TABS = [["", "追いかけ"], ["queue", "観たい"], ["chat", "設定"]];   // 2026-12-04: 記録タブはやめ、観たいタブの上に「見た・読んだの記録はこちら（Notion）」のリンクを置く
 // 下のタブのアイコン（線画）
 const TAB_ICON = {
   "": `<rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M10.5 8.5v5l4-2.5Z"/><path d="M8 20h8"/>`,
@@ -63,7 +63,7 @@ const TAB_ICON = {
   chat: `<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/>`
 };
 const tabsHtml = a => `<nav class="tabs">${TABS.map(([h, l]) => `<button type="button" data-tab="${h}" ${a === h ? 'aria-current="page"' : ""}><svg viewBox="0 0 24 24" aria-hidden="true">${TAB_ICON[h]}</svg><span>${l}</span></button>`).join("")}</nav>`;
-const bindTabs = () => { app.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { if (b.dataset.tab === "notion") window.open(NOTION_REC, "_blank", "noopener"); else location.hash = b.dataset.tab; }); const rb = $("#refreshBtn"); if (rb) rb.onclick = runRefresh; };
+const bindTabs = () => { app.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { location.hash = b.dataset.tab; }); const rb = $("#refreshBtn"); if (rb) rb.onclick = runRefresh; };
 // 右上に「自動更新」の日時（毎日の自動確認で最後に更新した日時）を出す
 function syncHtml() {
   const t = refreshInfo && Date.parse(refreshInfo.lastRunAt || "");
@@ -312,7 +312,7 @@ function newWork(o) {
 function renderList(st) {
   const isW = st === "watched";
   app.innerHTML = header("", isW ? "rec" : "queue") +
-    (isW ? "" : `<div class="chips" id="stChips"></div>`) + `<div class="chips" id="kindChips"></div>
+    (isW ? "" : `<p style="margin:0 0 8px;text-align:right;font-size:.86rem"><a href="${esc(NOTION_REC)}" target="_blank" rel="noopener" style="color:var(--accent);font-weight:700;text-decoration:none">見た・読んだの記録はこちら（Notion）↗</a></p><div class="chips" id="stChips"></div>`) + `<div class="chips" id="kindChips"></div>
      <div class="row"><input class="input" id="q" type="search" placeholder="作品名・タグで探す" value="${esc(F.q)}" autocomplete="off">
        <select class="input" id="sort" aria-label="並び順">${isW ? "" : `<option value="aff">好みに近い順</option>`}<option value="score">${isW ? "★が高い順" : "平均スコア順"}</option><option value="new">新しい順</option><option value="title">五十音順</option></select></div>
      ${addFormHtml(isW ? ["watched", "queue"] : ["queue", "watched"], st)}
