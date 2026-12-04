@@ -636,8 +636,9 @@ function showUndo(msg, fn) {
 async function markNext(d, i) {
   const s = itemsOf(daily[d])[i]; if (!s) return;
   const prev = seenEpOf(s), n = prev + 1;
-  await setSeenEp(d, i, n);
-  showUndo(`${s.title} 第${n}話を見た`, () => setSeenEp(d, i, prev));
+  const p = setSeenEp(d, i, n);   // 保存を待たずに、すぐ「元に戻す」を出す（戻すときは保存が終わってから）
+  showUndo(`${s.title} 第${n}話を見た`, async () => { await p.catch(() => {}); await setSeenEp(d, i, prev); });
+  await p;
 }
 const barHtml = s => { const latest = Number(s.latest) || 0, den = Number(s.total) || latest; if (!latest || !den) return ""; const se = Math.min(seenEpOf(s), den);
   return `<div class="pbar" aria-hidden="true"><i class="av" style="width:${Math.min(100, latest / den * 100).toFixed(1)}%"></i><i class="sn" style="width:${(se / den * 100).toFixed(1)}%"></i></div>`; };
