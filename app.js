@@ -619,6 +619,8 @@ xStyle.textContent = `
 .undo { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 60; display: flex; gap: 14px; align-items: center; background: #2c2b3a; color: #fff; border-radius: 999px; padding: 8px 16px; font-size: .85rem; box-shadow: 0 4px 16px rgba(0,0,0,.25); max-width: calc(100% - 32px); }
 .undo[hidden] { display: none; }
 .undo span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dpeek { font-size: .74rem; color: var(--muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 100%; }
+.dbadges { min-width: 0; }
 .undo button { flex: none; background: none; border: 0; color: #c9c6ff; font: inherit; font-weight: 700; padding: 4px 0; cursor: pointer; }
 `;
 document.head.appendChild(xStyle);
@@ -696,7 +698,7 @@ function drawDaily() {
       : `<p class="note">この曜日の候補はありません。</p>`;
     const unN = rows.filter(r => !r.seen).length, isOpen = openDays.has(k);
     const badges = `${k === tk ? `<span class="tbadge td">今日</span>` : ""}${!its.length ? `<span class="tbadge">未設定</span>` : ""}${unN ? `<span class="tbadge un">未視聴あり ${unN}</span>` : ""}${newN ? `<span class="tbadge nw">新着あり ${newN}</span>` : ""}`;
-    return `<section class="dayc ${k === tk ? "today" : ""} ${isOpen ? "open" : ""}" data-ak="r:${k}"><button class="dhead" type="button" data-day="${k}"><span class="dnm">${l}</span><span class="dbadges">${badges}</span><span class="chev">${isOpen ? "▲" : "▼"}</span></button>${isOpen ? `<div class="dbodyw">${items}${pick}</div>` : ""}</section>`;
+    return `<section class="dayc ${k === tk ? "today" : ""} ${isOpen ? "open" : ""}" data-ak="r:${k}"><button class="dhead" type="button" data-day="${k}"><span class="dnm">${l}</span><span class="dbadges">${badges}${!isOpen && its.length ? (() => { const un = its.filter(s => !isSeen(k, s)), pk = (un[0] || its[0]).title; return `<span class="dpeek">${esc(pk)}${its.length > 1 ? ` ほか${its.length - 1}作` : ""}</span>`; })() : ""}</span><span class="chev">${isOpen ? "▲" : "▼"}</span></button>${isOpen ? `<div class="dbodyw">${items}${pick}</div>` : ""}</section>`;
   }).join("");
   box.innerHTML = `<section class="sec">${refreshWarn()}${nextHtml(tk)}<div class="dlist" id="dloop">${rowsOf(0)}</div></section>`;
   box.querySelectorAll("[data-day]").forEach(b => b.onclick = () => {
