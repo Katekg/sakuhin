@@ -646,7 +646,8 @@ const leftHtml = s => { const n = (Number(s.latest) || 0) - seenEpOf(s); return 
 // TVerの見逃し配信は、配信からおよそ1週間で見られなくなる（目安）。その曜日の直近の配信日＋7日を期限として出す
 const mdShort = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
 const missEnd = k => startOfCycle(k) + 7 * 864e5;
-const missText = k => { const end = missEnd(k), d = Math.max(1, Math.ceil((end - Date.now()) / 864e5)); return `見逃し注意 ${mdShort(end)}ごろまで（あと${d}日）`; };
+const missText = k => { const end = missEnd(k), t0 = new Date(); t0.setHours(0, 0, 0, 0); const e0 = new Date(end); e0.setHours(0, 0, 0, 0); const d = Math.round((e0 - t0) / 864e5);
+  return d <= 0 ? "見逃し注意 今日ごろまで" : d === 1 ? `見逃し注意 明日（${mdShort(end)}）ごろまで` : `見逃し注意 ${mdShort(end)}ごろまで（あと${d}日）`; };
 // 追いかけの一番上の「次に見る」: 未視聴の作品を曜日をまたいで1つにまとめる。見逃しが近い順 → 今日・昨日…の順
 let nextAll = false;
 function nextHtml(tk) {
