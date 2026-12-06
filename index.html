@@ -479,6 +479,9 @@ window.updBusy = 0;
   loadMine().catch(() => {});   // 開いた直後に、今動いている物を控える
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(); });
   setTimeout(checkUpdate, 3000);
+  // 2026-12-06: パソコンでは開いたまま裏に回らないことが多いので、窓に戻ったときと5分ごとにも確かめる
+  window.addEventListener("focus", checkUpdate);
+  setInterval(() => { if (document.visibilityState === "visible") checkUpdate(); }, 5 * 60 * 1000);
 })();
 </script>
 
