@@ -51,7 +51,7 @@ const whenText = e => { const k = pickSvc(e), w = k && e.when && e.when[k]; retu
 const tlink = (t, k) => `<a class="ext" href="${esc(searchUrl(t, k))}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`;
 const num = v => { const n = parseFloat(v); return isNaN(n) ? null : Math.round(Math.min(5, Math.max(0, n)) * 10) / 10; };
 // 2026-12-04: 記録はNotionの「記録」に一本化（タブはNotionを開くだけ）。相談タブは「設定」（配信サイトと好みの分析をそのまま並べる）
-const NOTION_REC = "https://www.notion.so/42af545ace0d81f8854df514632c519e";
+const NOTION_REC = "https://katekg.github.io/hibi/";   // 2026-12-06: 記録の送り先は日々記録帳（名前は NOTION のまま残す）
 const TABS = [["", "追いかけ"], ["queue", "観たい"], ["chat", "設定"]];   // 2026-12-04: 記録タブはやめ、観たいタブの上に「見た・読んだの記録はこちら（Notion）」のリンクを置く
 // 下のタブのアイコン（線画）
 const TAB_ICON = {
@@ -312,7 +312,7 @@ function newWork(o) {
 function renderList(st) {
   const isW = st === "watched";
   app.innerHTML = header("", isW ? "rec" : "queue") +
-    (isW ? "" : `<p style="margin:0 0 8px;text-align:right;font-size:.86rem"><a href="${esc(NOTION_REC)}" target="_blank" rel="noopener" style="color:var(--accent);font-weight:700;text-decoration:none">見た・読んだの記録はこちら（Notion）↗</a></p><div class="chips" id="stChips"></div>`) + `<div class="chips" id="kindChips"></div>
+    (isW ? "" : `<p style="margin:0 0 8px;text-align:right;font-size:.86rem"><a href="${esc(NOTION_REC)}" target="_blank" rel="noopener" style="color:var(--accent);font-weight:700;text-decoration:none">見た・読んだの記録はこちら（日々記録帳）↗</a></p><div class="chips" id="stChips"></div>`) + `<div class="chips" id="kindChips"></div>
      <div class="row"><input class="input" id="q" type="search" placeholder="作品名・タグで探す" value="${esc(F.q)}" autocomplete="off">
        <select class="input" id="sort" aria-label="並び順">${isW ? "" : `<option value="aff">好みに近い順</option>`}<option value="score">${isW ? "★が高い順" : "平均スコア順"}</option><option value="new">新しい順</option><option value="title">五十音順</option></select></div>
      ${addFormHtml(isW ? ["watched", "queue"] : ["queue", "watched"], st)}
@@ -427,10 +427,10 @@ function scTo(y) { scEl().scrollTop = y; }
 let anchorGen = 0, formDirty = false, savedMark = { id: "", t: 0 };
 const justSaved = id => savedMark.id === id && Date.now() - savedMark.t < 4000;   // formDirty: 入力フォーム（評価・作品の詳細）に未保存の入力があるあいだは、データ更新による描き直しをしない
 // Notionの「記録」へ送る（見終わった作品の★・ひとこと・感想）。送ったら works.notion にページのURLが入る（2回目は送らない）
-const notionDone = w => w.notion && /^http/.test(w.notion) ? `Notionに送信済み ・ <a class="ext" href="${esc(w.notion)}" target="_blank" rel="noopener">Notionで開く</a>` : "Notionに記録済み";
+const notionDone = w => `日々記録帳に記録済み ・ <a class="ext" href="${esc(NOTION_REC)}" target="_blank" rel="noopener">日々記録帳を開く</a>`;
 async function sendNotion(id) {
-  try { const r = await rpc("sendNotion", id); const w = works.find(x => x.id === id); if (w && r && r.url) w.notion = r.url; refresh(); return r && r.already ? "Notionには送信済みです" : "保存して、Notionに送りました"; }
-  catch (e) { return "保存しました。Notionには送れませんでした（" + String((e && e.message) || e).slice(0, 80) + "）"; }
+  try { const r = await rpc("sendNotion", id); const w = works.find(x => x.id === id); if (w && r && r.url) w.notion = r.url; refresh(); return r && r.already ? "日々記録帳には送信済みです" : "保存して、日々記録帳に送りました"; }
+  catch (e) { return "保存しました。日々記録帳には送れませんでした（" + String((e && e.message) || e).slice(0, 80) + "）"; }
 }
 // 開閉などで高さが変わっても、押した場所が画面の同じ位置に残るようにする。find() は、描き直したあとの押した要素を返す
 function keepPos(find, top0) {
@@ -686,7 +686,7 @@ function drawDaily() {
       const wk = s.workId && works.find(x => x.id === s.workId), done = is === "done" || (wk && wk.status === "watched"), rateOn = !!(wk && done);
       const stale = staleDays(s, is), ask = latestAsk && latestAsk.key === k + ":" + i ? latestAsk : null;
       const tags = `${stale >= 7 ? `<span class="dstate stale">話数の確認が古い（${esc(String(s.latestAt).slice(5, 10).replace("-", "/"))}）</span>` : ""}${rateOn && wk.rating == null ? `<span class="dstate near">★をつける</span>` : ""}${miss ? `<span class="dstate near">${missText(k)}</span>` : ""}${wk ? dueBadge(wk) : ""}${is === "ok" ? "" : `<span class="dstate ${is}">${STATE_LABEL[is]}</span>`}`;
-      const rateForm = rateOn ? `<div class="ratef" data-rf="${esc(wk.id)}"><div class="rrow"><label>★ <input class="rin" type="number" inputmode="decimal" step="0.1" min="0" max="5" value="${wk.rating ?? ""}" placeholder="0〜5"></label><input class="rnote" value="${esc(wk.note)}" placeholder="ひとこと" autocomplete="off"></div><textarea class="rmemo" placeholder="感想・メモ">${esc(wk.memo)}</textarea><div class="rrow">${wk.notion ? `<button class="btn" type="button" data-rs="${esc(wk.id)}">評価を保存</button>` : `<button class="btn" type="button" data-rs="${esc(wk.id)}" data-ns="1">保存してNotionに送る</button><button class="linkbtn" type="button" data-rs="${esc(wk.id)}">保存だけ</button>`}<span class="ok rok">${justSaved(wk.id) ? "保存しました" : ""}</span></div>${wk.notion ? `<span class="meta">${notionDone(wk)}</span>` : ""}</div>` : "";
+      const rateForm = rateOn ? `<div class="ratef" data-rf="${esc(wk.id)}"><div class="rrow"><label>★ <input class="rin" type="number" inputmode="decimal" step="0.1" min="0" max="5" value="${wk.rating ?? ""}" placeholder="0〜5"></label><input class="rnote" value="${esc(wk.note)}" placeholder="ひとこと" autocomplete="off"></div><textarea class="rmemo" placeholder="感想・メモ">${esc(wk.memo)}</textarea><div class="rrow">${wk.notion ? `<button class="btn" type="button" data-rs="${esc(wk.id)}">評価を保存</button>` : `<button class="btn" type="button" data-rs="${esc(wk.id)}" data-ns="1">保存して日々記録帳に送る</button><button class="linkbtn" type="button" data-rs="${esc(wk.id)}">保存だけ</button>`}<span class="ok rok">${justSaved(wk.id) ? "保存しました" : ""}</span></div>${wk.notion ? `<span class="meta">${notionDone(wk)}</span>` : ""}</div>` : "";
       const more = open ? `<div class="dmore"><span class="meta">${itemMeta(s)}</span>${whenText(s) ? `<span class="meta">配信時刻:${whenText(s)}</span>` : ""}<span class="meta svcpick">見るサイト: ${SVC_ORDER.map(sk => `<button class="svcb ${pickSvc(s) === sk ? "on" : ""}" type="button" data-sp="${k}:${i}:${sk}">${SVC[sk].label}</button>`).join("")}${s.links && s.links.pick ? `<button class="linkbtn" type="button" data-sp="${k}:${i}:">おまかせに戻す</button>` : `<small>（自動）</small>`}</span><span class="meta">${latestText(s)}${s.finalDate ? ` ・ 最終回 ${esc(s.finalDate)}` : ""} ・ <button class="linkbtn" type="button" data-dl="${k}:${i}">配信済みの話数を${Number(s.latest) ? "直す" : "入れる"}</button></span>${unsure ? `<span class="meta" style="color:var(--alert)">最新話をアプリで確認できていません。配信サイトを見て、配信済みの話数（／◯話）を実際の数に直してください。</span>` : ""}${miss ? `<span class="meta" style="color:var(--butter-ink)">TVerの見逃し配信のみ。契約中のサービスでは見られません。配信からおよそ1週間で見られなくなります（目安）</span>` : ""}<span class="meta"><a class="ext" href="${esc(searchUrl(s.title, s.kind))}" target="_blank" rel="noopener noreferrer">ネットで検索</a>${s.workId ? ` ・ <a class="ext" href="#w-${esc(s.workId)}">作品のページ</a>` : ""} ・ ${rmHtml(k, i)}</span>${rateForm}</div>` : "";
       return { seen, html: `<div class="dline ${seen ? "seen" : miss ? "miss" : ""} ${unsure ? "unsure" : ""} ${open ? "open" : ""}" data-ak="l:${k}:${esc(key)}"><div class="dtop"><button class="dtitle" type="button" data-tg="${esc(key)}">${esc(s.title)}<span class="chev">${open ? "▲" : "▼"}</span></button>${actHtml(k, i, s, seen, copy)}</div><div class="dsub">${watchChip(s)}${leftHtml(s)}<span>${latestShort}</span>${s.filmarks != null ? `<span class="fmv">★${Number(s.filmarks).toFixed(1)}</span>` : ""}${tags}</div>${barHtml(s)}${more}${ask ? `<div class="lask"><span>配信済みの話数を ${Number(s.latest) ? esc(s.latest) + "話" : "未設定"} → ${ask.n}話 に直します。よいですか？</span><div class="rrow"><button class="btn" type="button" data-ly="${k}:${i}">はい、直す</button><button class="btn ghost" type="button" data-ln="${k}:${i}">やめる</button></div></div>` : ""}</div>` }; });
     const seenRows = rows.filter(r => r.seen), items = its.length
@@ -725,7 +725,7 @@ function drawDaily() {
     const patch = { rating: num(f.querySelector(".rin").value), note: f.querySelector(".rnote").value.trim(), memo: f.querySelector(".rmemo").value, updatedAt: now() };
     if (w.status !== "watched") { patch.status = "watched"; patch.progress = ""; patch.finishedAt = now(); patch.period = today().slice(0, 7); }
     try { await db.doc("works/" + id).update(patch); formDirty = false; savedMark = { id, t: Date.now() }; ok.textContent = "保存しました"; } catch { ok.textContent = "保存できませんでした"; b.disabled = false; return; }
-    if (b.dataset.ns) { ok.textContent = "Notionに送っています…"; const m = await sendNotion(id); ok.textContent = m; savedMark = { id: "", t: 0 }; }
+    if (b.dataset.ns) { ok.textContent = "日々記録帳に送っています…"; const m = await sendNotion(id); ok.textContent = m; savedMark = { id: "", t: 0 }; }
     b.disabled = false;
   });
   box.querySelectorAll("[data-rw]").forEach(b => b.onclick = async () => {
@@ -856,7 +856,7 @@ function detailFormHtml(w) {
       <div class="field wide"><label for="f_note">一言</label><input id="f_note" value="${esc(w.note)}" placeholder="ひとことで言うと"></div>
       <div class="field wide"><label for="f_tags">好みタグ（、で区切る）</label><input id="f_tags" value="${esc((w.tags || []).join("、"))}" placeholder="例: 泣ける、スポ根"></div>
       <div class="field wide"><label for="f_memo">感想・メモ</label><textarea id="f_memo">${esc(w.memo)}</textarea></div>
-      <div class="field wide" data-for="watched"><label>Notionの「記録」</label>${w.notion ? `<span class="meta">${notionDone(w)}</span>` : `<span><button class="btn ghost" type="button" id="nsend">保存してNotionに送る</button> <span class="ok" id="nmsg" role="status"></span></span>`}</div>
+      <div class="field wide" data-for="watched"><label>日々記録帳</label>${w.notion ? `<span class="meta">${notionDone(w)}</span>` : `<span><button class="btn ghost" type="button" id="nsend">保存して日々記録帳に送る</button> <span class="ok" id="nmsg" role="status"></span></span>`}</div>
       <div class="actions">
         <button class="btn full" type="submit">保存する</button>
         <button class="btn ghost" type="button" id="finish">見終わった状態にする</button>
@@ -895,7 +895,7 @@ function bindDetailForm(w, onGone) {
   const ns = $("#nsend");
   if (ns) ns.onclick = async () => {
     const msg = $("#nmsg"); ns.disabled = true;
-    if (await save()) { msg.textContent = "Notionに送っています…"; const m = await sendNotion(w.id); if (msg.isConnected) msg.textContent = m; }
+    if (await save()) { msg.textContent = "日々記録帳に送っています…"; const m = await sendNotion(w.id); if (msg.isConnected) msg.textContent = m; }
     if (ns.isConnected) ns.disabled = false;
   };
   const del = $("#del");
@@ -1087,8 +1087,8 @@ const RULES = `あなたは、この家庭専用のAI作品アシスタントで
 後ろに【作品データ】（見終わった作品と★、観たい作品、追いかけ中・リリース待ち・配信終了の作品、好みの傾向）を付けます。必ずそれを根拠にしてください。記憶や一般論から始めません。
 
 ## 役割（2026-12-02〜）
-- 見た・読んだの記録（★・感想）は、Notionの「記録」にまとめる。この作品帳は「追いかけ」（追いかけ中・毎日の夜8時・リリース待ち・配信終了・観たい）のためのアプリ。
-- 作品帳の「見た」と★は、おすすめの根拠として作品帳にも残す（消さない）。見終わった作品は、作品帳に★・一言・感想を入れたうえで、Notionの「記録」へ送る（send_notion）。
+- 見た・読んだの記録（★・感想）は、別アプリ「日々記録帳」にまとめる（2026-12-06〜。それまではNotion）。この作品帳は「追いかけ」（追いかけ中・毎日の夜8時・リリース待ち・配信終了・観たい）のためのアプリ。
+- 作品帳の「見た」と★は、おすすめの根拠として作品帳にも残す（消さない）。見終わった作品は、作品帳に★・一言・感想を入れたうえで、日々記録帳へ送る（send_notion）。
 
 ## 「作品セッション」「次に見るもの」と言われたとき
 リマインドを次の4種類の順に確認して、短く報告する。該当がなければその種類は飛ばす。
@@ -1109,7 +1109,7 @@ const RULES = `あなたは、この家庭専用のAI作品アシスタントで
 - ユーザーが「見る／読む」と決めた作品 → add_work（status=queue）。
 - 「見始めた」→ update_work（status=following、現在地）。
 - 「見終わった／読み終わった」→ ★（0〜5、0.1刻み。Filmarksの点数に合わせてよい）と一言・感想を言われていなければ聞き（感想は無くてもよい）、update_work（status=watched、rating、note=一言、memo=感想）。観たいや追いかけ中に無い作品は add_work で status=watched にして追加する。
-- 保存したら「Notionの記録にも送りますか？」と聞き、ユーザーが同意したら send_notion で送る（同意前に送らない）。送った後に感想を直したいと言われたら、作品帳の更新はできるがNotion側は変わらないので、Notionで直すよう案内する。
+- 保存したら「日々記録帳にも送りますか？」と聞き、ユーザーが同意したら send_notion で送る（同意前に送らない）。送った後に感想を直したいと言われたら、作品帳の更新はできるが日々記録帳側は変わらないので、日々記録帳で直すよう案内する。
 - ユーザーが明言したときだけ書き込む。あいまいなら先に確認する。同じ作品が既にあるときは update_work を使う（idは【作品データ】にある）。
 - ユーザーが「◯◯が◯月◯日まで配信」のように期間限定配信を教えてくれたら、update_work（作品帳に無ければ add_work）の deadline に YYYY-MM-DD で入れる。追いかけタブの上の「期間限定」に出る。\n- 感想から一般化できる好みの傾向があれば1〜2行で提案し、ユーザーが同意したら add_taste で保存する。同意前に保存しない。
 
@@ -1126,7 +1126,7 @@ const RULES = `あなたは、この家庭専用のAI作品アシスタントで
 - 「〇〇について教えて。どこで見られる？」と聞かれたら、短く次の順で答える。
   1. 種類と、公式紹介文レベルのひとこと（ネタバレなし）。作品帳に★・一言・参考スコアがあれば添える。
   2. 見られる場所: 【作品データ】の見られる場所（service）に書いてあればそれを伝える。無いときは、配信状況はあなたには確認できないと正直に言い、「普段使っているNetflixやHuluの検索で探すのが早い」と案内する。推測で配信先を断定しない。
-  3. 「見終わったら、★（0〜5）と一言・感想を教えてくださいね。作品帳に記録して、Notionの記録にも送れます」と伝える。
+  3. 「見終わったら、★（0〜5）と一言・感想を教えてくださいね。作品帳に記録して、日々記録帳にも送れます」と伝える。
   4. まだ作品帳に無い作品なら「観たいに入れますか？」と聞く（同意したら add_work）。
 
 ## 重複の整理（削除）
@@ -1248,7 +1248,7 @@ const TOOLS = [
     }
   },
   {
-    name: "send_notion", description: "見終わった作品（status=watched）の★・一言・感想などを、Notionの「記録」に1ページとして送る。送るのは作品帳に保存済みの内容なので、先に update_work で★・一言・感想を保存しておく。ユーザーが「送って」と同意した後だけ使う。同じ作品は2回送られない。",
+    name: "send_notion", description: "見終わった作品（status=watched）の★・一言・感想などを、日々記録帳（記録アプリ）に1件として送る。送るのは作品帳に保存済みの内容なので、先に update_work で★・一言・感想を保存しておく。ユーザーが「送って」と同意した後だけ使う。同じ作品は2回送られない。",
     inputSchema: { type: "object", properties: { work_id: { type: "string" } }, required: ["work_id"] },
     async execute(i) {
       const w = works.find(x => x.id === String(i.work_id)); if (!w) throw new Error("そのidの作品はありません");
@@ -1256,7 +1256,7 @@ const TOOLS = [
       if (w.notion) return { already: true, title: w.title };
       const r = await rpc("sendNotion", w.id);
       if (r && r.url) w.notion = r.url; refresh();
-      logLine(r && r.already ? `Notionには送信済みです: ${w.title}` : `Notionの記録に送りました: ${w.title}`, w.id);
+      logLine(r && r.already ? `日々記録帳には送信済みです: ${w.title}` : `日々記録帳に送りました: ${w.title}`, w.id);
       return { sent: true, title: w.title };
     }
   },
@@ -1306,7 +1306,7 @@ function renderChatList() {
     <section class="panel"><div id="svcBox"></div></section>
     <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:6px"><h3 class="chead">好みの分析</h3><a class="linkbtn" href="#chat-taste">AIに相談 →</a></div>
     <div id="tasteBox" style="display:grid;gap:12px"></div>
-    <a class="btn ghost" href="${esc(NOTION_REC)}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;margin-top:14px">見た・読んだの記録（Notion）を開く ↗</a>
+    <a class="btn ghost" href="${esc(NOTION_REC)}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;margin-top:14px">見た・読んだの記録（日々記録帳）を開く ↗</a>
     <a class="btn ghost" id="sheetLink" href="${esc(sheetUrl)}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;margin-top:8px">データのスプレッドシートを開く ↗</a>`;
   bindTabs(); drawChatList(true);
 }
