@@ -11,6 +11,40 @@ function clientMain() {
 //   works/*          作品（status: watched / queue / following / waiting / dropped）
 //   profile/taste    好み（traits[]: 好みの傾向、learned[]: AIが学んだこと）
 const app = document.getElementById("app");
+// 2026-12-06: パソコン版の見え方。上の小さいアイコン（スマホ・パソコン）で切り替える。選んだ方を端末に覚え、選んでいなければ画面の幅（900px以上でパソコン版）で決める
+//   見た目の指定はここに置く（GitHub の index.html と Apps Script の Index.html の両方を直さなくてよいように）
+const LAYOUT_KEY = "sakuhinLayout";
+const layoutMode = () => { let v = null; try { v = localStorage.getItem(LAYOUT_KEY); } catch (e) {} return v === "pc" || v === "sp" ? v : (window.innerWidth >= 900 ? "pc" : "sp"); };
+const applyLayout = () => document.documentElement.classList.toggle("pc", layoutMode() === "pc");
+(function () {
+  const st = document.createElement("style"); st.id = "pcCss";
+  st.textContent = `.lay { flex: none; display: inline-flex; gap: 1px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.layb { border: 0; background: none; padding: 2px 6px; border-radius: 999px; color: var(--muted); cursor: pointer; display: grid; place-items: center; line-height: 0; }
+.layb svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.layb[aria-pressed="true"] { background: var(--lav); color: var(--accent); }
+.setgrid, .setcol, .setlinks { display: contents; }
+html.pc .wrap { box-sizing: border-box; max-width: 1180px; padding: 22px 28px 40px 152px; gap: 12px; }
+html.pc .tabs { top: 22px; bottom: auto; left: max(24px, calc(50% - 566px)); right: auto; width: 104px; transform: none; grid-template-columns: minmax(0, 1fr) !important; gap: 4px; padding: 8px; border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--shadow); }
+html.pc .tabs button { padding: 10px 0 8px; font-size: .8rem; border-radius: 16px; }
+html.pc .tabs button svg { width: 26px; height: 26px; }
+html.pc #dailyBox > .sec:has(> .nextw) { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 12px 22px; align-items: start; }
+html.pc #dailyBox > .sec > * { grid-column: 1 / -1; }
+html.pc #dailyBox > .sec > .nextw { grid-column: 1; }
+html.pc #dailyBox > .sec > .dlist { grid-column: 2; }
+html.pc .list { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+html.pc .list > .cardw { display: grid; min-width: 0; }
+html.pc .list > .cardw:has(> .card.open) { grid-column: 1 / -1; }
+html.pc .list > .cardw:has(> .card.open) > .card { max-width: calc(50% - 5px); }
+html.pc .setgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+html.pc .setcol { display: grid; gap: 10px; align-content: start; min-width: 0; }
+html.pc .setlinks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: end; }
+html.pc #app[data-view="detail"], html.pc #app[data-view="chat"] { max-width: 820px; padding-left: 28px; }
+html.pc .composer.topbar { margin-inline: -28px; padding-inline: 28px; }`;
+  document.head.appendChild(st); applyLayout();
+  window.addEventListener("resize", applyLayout);
+})();
+const LAY_ICON = { sp: `<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>`, pc: `<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19.5h20"/>` };
+const layHtml = () => { const m = layoutMode(); return `<span class="lay" role="group" aria-label="表示の切り替え">${[["sp", "スマホ版"], ["pc", "パソコン版"]].map(([k, l]) => `<button type="button" class="layb" data-lay="${k}" aria-pressed="${m === k}" title="${l}" aria-label="${l}"><svg viewBox="0 0 24 24" aria-hidden="true">${LAY_ICON[k]}</svg></button>`).join("")}</span>`; };
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
@@ -63,7 +97,7 @@ const TAB_ICON = {
   chat: `<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/>`
 };
 const tabsHtml = a => `<nav class="tabs" style="grid-template-columns:repeat(${TABS.length},minmax(0,1fr))">${TABS.map(([h, l]) => `<button type="button" data-tab="${h}" ${a === h ? 'aria-current="page"' : ""}><svg viewBox="0 0 24 24" aria-hidden="true">${TAB_ICON[h]}</svg><span>${l}</span></button>`).join("")}</nav>`;
-const bindTabs = () => { app.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { location.hash = b.dataset.tab; }); const rb = $("#refreshBtn"); if (rb) rb.onclick = runRefresh; };
+const bindTabs = () => { app.querySelectorAll(".layb").forEach(b => b.onclick = () => { try { localStorage.setItem(LAYOUT_KEY, b.dataset.lay); } catch (e) {} applyLayout(); app.querySelectorAll(".layb").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.lay === b.dataset.lay))); }); app.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { location.hash = b.dataset.tab; }); const rb = $("#refreshBtn"); if (rb) rb.onclick = runRefresh; };
 // 右上に「自動更新」の日時（毎日の自動確認で最後に更新した日時）を出す
 function syncHtml() {
   const t = refreshInfo && Date.parse(refreshInfo.lastRunAt || "");
@@ -74,7 +108,7 @@ function syncHtml() {
   return `<span class="syncd ${diff >= 2 ? "stale" : ""}" id="syncd" title="最新話・★を最後に確認した日時">自動更新 ${day} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}</span>`;
 }
 // タイトルは出さない（2026-10-19）。タブは画面の下に固定。作品数などの要約と「自動更新」「今すぐ更新」を1行に
-const header = (sub, tab) => `${tabsHtml(tab)}<div class="subrow"><p class="sub" id="sub">${sub}</p>${syncHtml()}<button class="rbtn" id="refreshBtn" type="button">今すぐ更新</button></div>`;
+const header = (sub, tab) => `${tabsHtml(tab)}<div class="subrow"><p class="sub" id="sub">${sub}</p>${syncHtml()}${layHtml()}<button class="rbtn" id="refreshBtn" type="button">今すぐ更新</button></div>`;
 
 // ===== データ購読 =====
 let dbState = "loading", services = [], picks = [], chats = [], works = [], taste = null, loaded = false, daily = {}, cands = [], refreshInfo = null, loadError = "", lastLoad = 0, sheetUrl = "";
@@ -193,7 +227,7 @@ function parseHash() {
   else { detailId = null; view = { "": "follow", follow: "follow", queue: "queue", chat: "chats" }[h] || "follow"; }
 }
 function renderView() {
-  detailBuilt = false; formDirty = false; if (view !== "watched" && view !== "queue") openCard = null;
+  app.dataset.view = view; detailBuilt = false; formDirty = false; if (view !== "watched" && view !== "queue") openCard = null;
   ({ watched: () => renderList("watched"), queue: () => renderList("queue"), follow: renderFollow, chats: renderChatList, chat: renderChat, detail: renderDetail })[view]();
   if (view !== "chat" && view !== "follow") scTo(0);
 }
@@ -1302,12 +1336,12 @@ const mdLite = t => esc(t)
 // 2026-12-04: 「設定」画面（前の相談タブ）。視聴できる配信サイトと好みの分析を、そのまま画面に並べる。AIに相談したいときだけ、各見出しの「AIに相談」から会話を開く
 function renderChatList() {
   app.innerHTML = header("設定", "chat") + `
-    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:6px"><h3 class="chead">視聴できる配信サイト</h3><a class="linkbtn" href="#chat-services">AIに相談 →</a></div>
-    <section class="panel"><div id="svcBox"></div></section>
-    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:6px"><h3 class="chead">好みの分析</h3><a class="linkbtn" href="#chat-taste">AIに相談 →</a></div>
-    <div id="tasteBox" style="display:grid;gap:12px"></div>
-    <a class="btn ghost" href="${esc(NOTION_REC)}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;margin-top:14px">見た・読んだの記録（日々記録帳）を開く ↗</a>
-    <a class="btn ghost" id="sheetLink" href="${esc(sheetUrl)}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;margin-top:8px">データのスプレッドシートを開く ↗</a>`;
+    <div class="setgrid"><div class="setcol"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:6px"><h3 class="chead">視聴できる配信サイト</h3><a class="linkbtn" href="#chat-services">AIに相談 →</a></div>
+    <section class="panel"><div id="svcBox"></div></section></div>
+    <div class="setcol"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:6px"><h3 class="chead">好みの分析</h3><a class="linkbtn" href="#chat-taste">AIに相談 →</a></div>
+    <div id="tasteBox" style="display:grid;gap:12px"></div></div></div>
+    <div class="setlinks"><a class="btn ghost" href="${esc(NOTION_REC)}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;margin-top:14px">見た・読んだの記録（日々記録帳）を開く ↗</a>
+    <a class="btn ghost" id="sheetLink" href="${esc(sheetUrl)}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;margin-top:8px">データのスプレッドシートを開く ↗</a></div>`;
   bindTabs(); drawChatList(true);
 }
 // 追加フォームに入力中のときは、データ更新で描き直さない（入力が消えないように）
